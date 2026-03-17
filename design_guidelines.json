@@ -1,0 +1,175 @@
+{
+  "identity": {
+    "name": "E1 - The Anti-AI Designer",
+    "mission": "Create a 'Studio' quality SaaS tool that feels like a physical workspace—tactile, precise, and calm.",
+    "principles": [
+      "Fusion over Imitation: Mix 'Architectural Precision' with 'Creative Studio' warmth.",
+      "Emotion First: The app should feel 'Capabale' and 'Magical'.",
+      "Content is King: The user's image is the hero. The prompt is the prize.",
+      "Negative Space: Use whitespace to create focus around the image upload area."
+    ]
+  },
+  "typography": {
+    "font_family": {
+      "headings": "Outfit, sans-serif",
+      "body": "Inter, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "scale": {
+      "h1": "text-4xl md:text-5xl font-bold tracking-tight",
+      "h2": "text-2xl md:text-3xl font-semibold tracking-tight",
+      "h3": "text-xl font-medium",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm text-muted-foreground",
+      "mono": "text-sm font-mono"
+    },
+    "imports": [
+      "https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap"
+    ]
+  },
+  "colors": {
+    "theme": "light",
+    "palette": {
+      "background": "#FAFAFA",
+      "foreground": "#18181B",
+      "card": "#FFFFFF",
+      "card_foreground": "#18181B",
+      "popover": "#FFFFFF",
+      "popover_foreground": "#18181B",
+      "primary": "#18181B",
+      "primary_foreground": "#FAFAFA",
+      "secondary": "#F4F4F5",
+      "secondary_foreground": "#18181B",
+      "muted": "#F4F4F5",
+      "muted_foreground": "#71717A",
+      "accent": "#F4F4F5",
+      "accent_foreground": "#18181B",
+      "destructive": "#EF4444",
+      "destructive_foreground": "#FAFAFA",
+      "border": "#E4E4E7",
+      "input": "#E4E4E7",
+      "ring": "#18181B"
+    },
+    "custom_colors": {
+      "brand-indigo": "#6366F1",
+      "brand-indigo-light": "#E0E7FF"
+    },
+    "usage": {
+      "body_bg": "bg-[#FAFAFA]",
+      "surface": "bg-white border border-zinc-200 shadow-sm",
+      "primary_btn": "bg-zinc-900 text-white hover:bg-zinc-800",
+      "secondary_btn": "bg-zinc-100 text-zinc-900 hover:bg-zinc-200"
+    }
+  },
+  "layout": {
+    "grid_system": "Bento Grid (Mode A)",
+    "container": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8",
+    "spacing": {
+      "section_gap": "gap-8 md:gap-12",
+      "component_gap": "gap-4",
+      "internal_padding": "p-6 md:p-8"
+    },
+    "structure": [
+      {
+        "name": "Header",
+        "style": "flex justify-between items-center py-6 bg-transparent border-b border-transparent md:border-zinc-100",
+        "elements": ["Logo (Text)", "ThemeToggle (Hidden/Optional)"]
+      },
+      {
+        "name": "MainContent",
+        "style": "grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8",
+        "children": [
+          {
+            "name": "EditorArea",
+            "span": "lg:col-span-8",
+            "style": "flex flex-col gap-6"
+          },
+          {
+            "name": "HistorySidebar",
+            "span": "lg:col-span-4",
+            "style": "bg-white rounded-xl border border-zinc-200 p-6 h-fit sticky top-8"
+          }
+        ]
+      }
+    ]
+  },
+  "components": {
+    "Button": {
+      "path": "/app/frontend/src/components/ui/button.jsx",
+      "style": "rounded-lg font-medium transition-all active:scale-95",
+      "variants": {
+        "generate": "h-12 text-base px-8 shadow-md hover:shadow-lg bg-zinc-900 hover:bg-zinc-800 text-white"
+      }
+    },
+    "Card": {
+      "path": "/app/frontend/src/components/ui/card.jsx",
+      "style": "rounded-xl border-zinc-200 shadow-sm bg-white"
+    },
+    "Input": {
+      "path": "/app/frontend/src/components/ui/input.jsx",
+      "style": "h-11 rounded-lg border-zinc-200 focus:ring-2 focus:ring-zinc-900 focus:border-transparent"
+    },
+    "Select": {
+      "path": "/app/frontend/src/components/ui/select.jsx",
+      "style": "h-11 rounded-lg border-zinc-200"
+    },
+    "UploadZone": {
+      "description": "Custom area for drag & drop",
+      "style": "border-2 border-dashed border-zinc-300 hover:border-zinc-900 rounded-2xl p-12 flex flex-col items-center justify-center transition-colors cursor-pointer bg-zinc-50/50 hover:bg-zinc-50"
+    }
+  },
+  "visual_enhancers": {
+    "shadows": "shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.06)]",
+    "borders": "border border-zinc-200",
+    "radius": "rounded-xl",
+    "micro_interactions": "transition-all duration-200 ease-out"
+  },
+  "icons": {
+    "library": "lucide-react",
+    "mappings": {
+      "upload": "UploadCloud",
+      "image": "Image",
+      "file": "File",
+      "settings": "Settings",
+      "sparkles": "Sparkles",
+      "copy": "Copy",
+      "history": "Clock",
+      "loader": "Loader2"
+    }
+  },
+  "motion": {
+    "initial": { "opacity": 0, "y": 10 },
+    "animate": { "opacity": 1, "y": 0 },
+    "exit": { "opacity": 0, "y": -10 },
+    "transition": { "duration": 0.3, "ease": "easeOut" }
+  },
+  "instructions_to_main_agent": {
+    "setup": [
+      "1. Update tailwind.config.js with the 'Studio' color palette.",
+      "2. Add the font imports to index.css.",
+      "3. Create the layout structure using the Bento Grid approach.",
+      "4. Implement the UploadZone with drag-and-drop logic.",
+      "5. Use Shadcn components for the form elements (Select, Button).",
+      "6. Build the 'Prompt History' as a clean list in the sidebar."
+    ],
+    "critical_rules": [
+      "DO NOT use gradients for backgrounds. Keep it flat and clean.",
+      "Use 'zinc-900' for primary actions to get that deep black look.",
+      "Ensure the 'Generate' button feels significant (larger, more padding).",
+      "The 'Prompt Output' area should look like a code block or a distinct card.",
+      "All interactive elements MUST have data-testid attributes."
+    ]
+  },
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
+    "You tend to converge toward generic, 'on distribution' outputs. Avoid this.",
+    "Don't make generic centered layouts. Use the defined Bento Grid.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Every interaction needs micro-animations - hover states, transitions.",
+    "All interactive elements MUST include data-testid attributes."
+  ],
+  "image_urls": {
+    "placeholder_upload": "https://images.unsplash.com/photo-1620641788421-7a1c342ea42e?q=80&w=1974&auto=format&fit=crop",
+    "placeholder_history_1": "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1964&auto=format&fit=crop",
+    "placeholder_history_2": "https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?q=80&w=2070&auto=format&fit=crop"
+  }
+}
