@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Slider } from "@/components/ui/slider";
 import { Toaster, toast } from "sonner";
 import { 
   UploadCloud, 
@@ -18,13 +20,15 @@ import {
   Loader2, 
   Trash2,
   Check,
-  Type
+  Type,
+  Download,
+  Wand2
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-// Model options
+// Model options for Image-to-Prompt
 const MODEL_OPTIONS = [
   { value: "general", label: "General Prompt", description: "General prompt for all models" },
   { value: "nano_banana", label: "Nano Banana", description: "Optimized for Nano Banana image generation" },
@@ -43,7 +47,19 @@ const LANGUAGE_OPTIONS = [
   { value: "ja", label: "Japanese" },
 ];
 
+// Image size presets
+const SIZE_PRESETS = [
+  { value: "1024x1024", label: "Square (1024×1024)", width: 1024, height: 1024 },
+  { value: "1024x768", label: "Landscape (1024×768)", width: 1024, height: 768 },
+  { value: "768x1024", label: "Portrait (768×1024)", width: 768, height: 1024 },
+  { value: "512x512", label: "Small (512×512)", width: 512, height: 512 },
+];
+
 function App() {
+  // Main tab state
+  const [mainTab, setMainTab] = useState("image-to-prompt");
+  
+  // Image-to-Prompt states
   const [inputMode, setInputMode] = useState("upload");
   const [imageUrl, setImageUrl] = useState("");
   const [uploadedImage, setUploadedImage] = useState(null);
@@ -57,10 +73,22 @@ function App() {
   const [isDragOver, setIsDragOver] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Fetch history on mount
+  // Text-to-Image states
+  const [textPrompt, setTextPrompt] = useState("");
+  const [imageSize, setImageSize] = useState("1024x1024");
+  const [steps, setSteps] = useState(25);
+  const [generatedImage, setGeneratedImage] = useState(null);
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [imageHistory, setImageHistory] = useState([]);
+
+  // Fetch history on mount and tab change
   useEffect(() => {
-    fetchHistory();
-  }, []);
+    if (mainTab === "image-to-prompt") {
+      fetchHistory();
+    } else {
+      fetchImageHistory();
+    }
+  }, [mainTab]);
 
   const fetchHistory = async () => {
     try {
@@ -68,6 +96,15 @@ function App() {
       setHistory(response.data);
     } catch (error) {
       console.error("Failed to fetch history:", error);
+    }
+  };
+
+  const fetchImageHistory = async () => {
+    try {
+      const response = await axios.get(`${API}/image-history`);
+      setImageHistory(response.data);
+    } catch (error) {
+      console.error("Failed to fetch image history:", error);
     }
   };
 
@@ -144,10 +181,40 @@ function App() {
     }
   };
 
-  const copyToClipboard = async () => {
-    if (!generatedPrompt) return;
+  const generateImage = async () => {
+    if (!textPrompt.trim()) {
+      toast.error("Please enter a prompt");
+      return;
+    }
+
+    setIsGeneratingImage(true);
+    setGeneratedImage(null);
+    
     try {
-      await navigator.clipboard.writeText(generatedPrompt);
+      const sizePreset = SIZE_PRESETS.find(s => s.value === imageSize);
+      const payload = {
+        prompt: textPrompt,
+        width: sizePreset?.width || 1024,
+        height: sizePreset?.height || 1024,
+        steps: steps,
+      };
+
+      const response = await axios.post(`${API}/text-to-image`, payload);
+      setGeneratedImage(response.data.image_base64);
+      toast.success("Image generated successfully!");
+      fetchImageHistory();
+    } catch (error) {
+      console.error("Failed to generate image:", error);
+      toast.error(error.response?.data?.detail || "Failed to generate image");
+    } finally {
+      setIsGeneratingImage(false);
+    }
+  };
+
+  const copyToClipboard = async (text) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       toast.success("Copied to clipboard!");
       setTimeout(() => setCopied(false), 2000);
@@ -156,11 +223,30 @@ function App() {
     }
   };
 
+  const downloadImage = () => {
+    if (!generatedImage) return;
+    const link = document.createElement("a");
+    link.href = `data:image/png;base64,${generatedImage}`;
+    link.download = `flux-generated-${Date.now()}.png`;
+    link.click();
+    toast.success("Image downloaded!");
+  };
+
   const clearHistory = async () => {
     try {
       await axios.delete(`${API}/history`);
       setHistory([]);
       toast.success("History cleared");
+    } catch (error) {
+      toast.error("Failed to clear history");
+    }
+  };
+
+  const clearImageHistory = async () => {
+    try {
+      await axios.delete(`${API}/image-history`);
+      setImageHistory([]);
+      toast.success("Image history cleared");
     } catch (error) {
       toast.error("Failed to clear history");
     }
@@ -175,6 +261,16 @@ function App() {
       setImageUrl(entry.image_preview);
       setImagePreview(entry.image_preview);
       setUploadedImage(null);
+    }
+  };
+
+  const loadFromImageHistory = async (entry) => {
+    setTextPrompt(entry.prompt);
+    try {
+      const response = await axios.get(`${API}/image-history/${entry.id}`);
+      setGeneratedImage(response.data.image_base64);
+    } catch (error) {
+      console.error("Failed to load image:", error);
     }
   };
 
@@ -202,10 +298,12 @@ function App() {
       <section className="py-12 md:py-16 text-center" data-testid="hero-section">
         <div className="max-w-3xl mx-auto px-4">
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-zinc-900 mb-4">
-            Image to Prompt
+            {mainTab === "image-to-prompt" ? "Image to Prompt" : "Text to Image"}
           </h1>
           <p className="text-lg text-zinc-500 mb-6">
-            Upload your image, and it will be converted to a prompt in just seconds.
+            {mainTab === "image-to-prompt" 
+              ? "Upload your image, and it will be converted to a prompt in just seconds."
+              : "Enter your prompt, and generate stunning images with Flux AI."}
           </p>
           <div className="flex items-center justify-center gap-3 flex-wrap">
             <span className="px-3 py-1 text-xs font-medium bg-emerald-50 text-emerald-600 rounded-full">100% FREE</span>
@@ -221,7 +319,7 @@ function App() {
           {/* Editor Area */}
           <div className="lg:col-span-8 space-y-6">
             {/* Main Tabs */}
-            <Tabs defaultValue="image-to-prompt" className="w-full">
+            <Tabs value={mainTab} onValueChange={setMainTab} className="w-full">
               <TabsList className="w-full grid grid-cols-2 h-12 bg-zinc-100 p-1 rounded-xl">
                 <TabsTrigger 
                   value="image-to-prompt" 
@@ -232,15 +330,16 @@ function App() {
                   Image to Prompt
                 </TabsTrigger>
                 <TabsTrigger 
-                  value="text-to-prompt" 
+                  value="text-to-image" 
                   className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm"
-                  data-testid="tab-text-to-prompt"
+                  data-testid="tab-text-to-image"
                 >
-                  <Type className="w-4 h-4 mr-2" />
-                  Text to Prompt
+                  <Wand2 className="w-4 h-4 mr-2" />
+                  Text to Image
                 </TabsTrigger>
               </TabsList>
 
+              {/* Image to Prompt Tab */}
               <TabsContent value="image-to-prompt" className="mt-6">
                 <Card className="border-zinc-200 shadow-sm" data-testid="editor-card">
                   <CardContent className="p-6 md:p-8">
@@ -447,7 +546,7 @@ function App() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={copyToClipboard}
+                                onClick={() => copyToClipboard(generatedPrompt)}
                                 className="absolute top-3 right-3"
                                 data-testid="copy-btn"
                               >
@@ -470,13 +569,130 @@ function App() {
                 </Card>
               </TabsContent>
 
-              <TabsContent value="text-to-prompt" className="mt-6">
-                <Card className="border-zinc-200 shadow-sm">
+              {/* Text to Image Tab */}
+              <TabsContent value="text-to-image" className="mt-6">
+                <Card className="border-zinc-200 shadow-sm" data-testid="text-to-image-card">
                   <CardContent className="p-6 md:p-8">
-                    <div className="text-center py-12">
-                      <Type className="w-12 h-12 text-zinc-300 mx-auto mb-4" />
-                      <h3 className="text-lg font-semibold text-zinc-700 mb-2">Text to Prompt</h3>
-                      <p className="text-sm text-zinc-500">Coming soon! Convert text descriptions to AI prompts.</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                      {/* Left Column - Input */}
+                      <div className="space-y-6">
+                        <div>
+                          <h3 className="text-lg font-semibold mb-4">Text Prompt</h3>
+                          <Textarea
+                            placeholder="A majestic mountain landscape at sunset with golden clouds, realistic photography style, 8K resolution..."
+                            value={textPrompt}
+                            onChange={(e) => setTextPrompt(e.target.value)}
+                            className="min-h-[150px] resize-none"
+                            data-testid="text-prompt-input"
+                          />
+                          <p className="text-xs text-zinc-500 mt-2">
+                            Be descriptive! Include style, mood, lighting, and details for best results.
+                          </p>
+                        </div>
+
+                        {/* Image Size */}
+                        <div>
+                          <label className="text-sm font-medium text-zinc-700 mb-2 block">Image Size</label>
+                          <Select value={imageSize} onValueChange={setImageSize}>
+                            <SelectTrigger className="h-11" data-testid="size-select">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {SIZE_PRESETS.map((preset) => (
+                                <SelectItem key={preset.value} value={preset.value}>
+                                  {preset.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Steps Slider */}
+                        <div>
+                          <label className="text-sm font-medium text-zinc-700 mb-2 block">
+                            Quality Steps: {steps}
+                          </label>
+                          <Slider
+                            value={[steps]}
+                            onValueChange={(value) => setSteps(value[0])}
+                            min={10}
+                            max={50}
+                            step={5}
+                            className="w-full"
+                            data-testid="steps-slider"
+                          />
+                          <div className="flex justify-between text-xs text-zinc-500 mt-1">
+                            <span>Fast (10)</span>
+                            <span>Quality (50)</span>
+                          </div>
+                        </div>
+
+                        {/* Generate Button */}
+                        <Button
+                          onClick={generateImage}
+                          disabled={isGeneratingImage || !textPrompt.trim()}
+                          className="w-full h-12 text-base generate-btn bg-zinc-900 hover:bg-zinc-800 text-white"
+                          data-testid="generate-image-btn"
+                        >
+                          {isGeneratingImage ? (
+                            <>
+                              <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                              Generating Image...
+                            </>
+                          ) : (
+                            <>
+                              <Wand2 className="w-5 h-5 mr-2" />
+                              Generate Image
+                            </>
+                          )}
+                        </Button>
+
+                        <p className="text-xs text-zinc-500 text-center">
+                          Powered by Cloudflare Flux 2 Klein 9B Model
+                        </p>
+                      </div>
+
+                      {/* Right Column - Output */}
+                      <div className="space-y-4">
+                        <h3 className="text-lg font-semibold">Generated Image</h3>
+                        <div 
+                          className="border border-zinc-200 rounded-xl p-4 min-h-[300px] relative bg-zinc-50/50 flex items-center justify-center"
+                          data-testid="image-output"
+                        >
+                          {generatedImage ? (
+                            <div className="relative w-full">
+                              <img 
+                                src={`data:image/png;base64,${generatedImage}`}
+                                alt="Generated"
+                                className="w-full rounded-lg"
+                                data-testid="generated-image"
+                              />
+                              <div className="absolute top-3 right-3 flex gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={downloadImage}
+                                  className="bg-white/90 backdrop-blur-sm"
+                                  data-testid="download-btn"
+                                >
+                                  <Download className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          ) : isGeneratingImage ? (
+                            <div className="text-center">
+                              <Loader2 className="w-12 h-12 text-zinc-300 mx-auto mb-4 animate-spin" />
+                              <p className="text-sm text-zinc-500">Generating your image...</p>
+                              <p className="text-xs text-zinc-400 mt-1">This may take up to 60 seconds</p>
+                            </div>
+                          ) : (
+                            <div className="text-center text-zinc-400">
+                              <ImageIcon className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                              <p className="text-sm">Your generated image will appear here</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -491,13 +707,14 @@ function App() {
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base flex items-center gap-2">
                     <Clock className="w-4 h-4" />
-                    Prompt History
+                    {mainTab === "image-to-prompt" ? "Prompt History" : "Image History"}
                   </CardTitle>
-                  {history.length > 0 && (
+                  {((mainTab === "image-to-prompt" && history.length > 0) || 
+                    (mainTab === "text-to-image" && imageHistory.length > 0)) && (
                     <Button 
                       variant="ghost" 
                       size="sm" 
-                      onClick={clearHistory}
+                      onClick={mainTab === "image-to-prompt" ? clearHistory : clearImageHistory}
                       className="text-zinc-500 hover:text-zinc-700"
                       data-testid="clear-history-btn"
                     >
@@ -508,45 +725,80 @@ function App() {
               </CardHeader>
               <CardContent className="pt-0">
                 <ScrollArea className="h-[400px]">
-                  {history.length === 0 ? (
-                    <div className="text-center py-8 text-zinc-400 text-sm">
-                      No history yet. Generate your first prompt!
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {history.map((entry, index) => (
-                        <div
-                          key={entry.id || index}
-                          className="history-card p-3 border border-zinc-100 rounded-xl cursor-pointer hover:bg-zinc-50 transition-all"
-                          onClick={() => loadFromHistory(entry)}
-                          data-testid={`history-item-${index}`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className="w-12 h-12 bg-zinc-100 rounded-lg flex-shrink-0 overflow-hidden">
-                              {entry.image_preview && entry.image_preview.startsWith("http") ? (
-                                <img 
-                                  src={entry.image_preview} 
-                                  alt="Preview" 
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center">
-                                  <ImageIcon className="w-5 h-5 text-zinc-400" />
-                                </div>
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs text-zinc-500 mb-1 capitalize">
-                                {entry.model_type?.replace("_", " ")} • {entry.model_speed}
-                              </p>
-                              <p className="text-sm text-zinc-700 line-clamp-2">
-                                {entry.generated_prompt?.slice(0, 100)}...
-                              </p>
+                  {mainTab === "image-to-prompt" ? (
+                    // Prompt History
+                    history.length === 0 ? (
+                      <div className="text-center py-8 text-zinc-400 text-sm">
+                        No history yet. Generate your first prompt!
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {history.map((entry, index) => (
+                          <div
+                            key={entry.id || index}
+                            className="history-card p-3 border border-zinc-100 rounded-xl cursor-pointer hover:bg-zinc-50 transition-all"
+                            onClick={() => loadFromHistory(entry)}
+                            data-testid={`history-item-${index}`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className="w-12 h-12 bg-zinc-100 rounded-lg flex-shrink-0 overflow-hidden">
+                                {entry.image_preview && entry.image_preview.startsWith("http") ? (
+                                  <img 
+                                    src={entry.image_preview} 
+                                    alt="Preview" 
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center">
+                                    <ImageIcon className="w-5 h-5 text-zinc-400" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs text-zinc-500 mb-1 capitalize">
+                                  {entry.model_type?.replace("_", " ")} • {entry.model_speed}
+                                </p>
+                                <p className="text-sm text-zinc-700 line-clamp-2">
+                                  {entry.generated_prompt?.slice(0, 100)}...
+                                </p>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )
+                  ) : (
+                    // Image History
+                    imageHistory.length === 0 ? (
+                      <div className="text-center py-8 text-zinc-400 text-sm">
+                        No images generated yet. Create your first image!
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {imageHistory.map((entry, index) => (
+                          <div
+                            key={entry.id || index}
+                            className="history-card p-3 border border-zinc-100 rounded-xl cursor-pointer hover:bg-zinc-50 transition-all"
+                            onClick={() => loadFromImageHistory(entry)}
+                            data-testid={`image-history-item-${index}`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className="w-12 h-12 bg-zinc-100 rounded-lg flex-shrink-0 overflow-hidden flex items-center justify-center">
+                                <Wand2 className="w-5 h-5 text-zinc-400" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs text-zinc-500 mb-1">
+                                  {entry.width}×{entry.height}
+                                </p>
+                                <p className="text-sm text-zinc-700 line-clamp-2">
+                                  {entry.prompt?.slice(0, 80)}...
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
                   )}
                 </ScrollArea>
               </CardContent>
@@ -557,7 +809,7 @@ function App() {
 
       {/* Footer */}
       <footer className="border-t border-zinc-100 py-6 text-center text-sm text-zinc-500">
-        <p>Powered by Cloudflare Workers AI • LLaVA Vision Model</p>
+        <p>Powered by Cloudflare Workers AI • LLaVA & Flux Models</p>
       </footer>
     </div>
   );

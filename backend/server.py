@@ -23,7 +23,8 @@ db = client[os.environ['DB_NAME']]
 # Cloudflare credentials
 CLOUDFLARE_ACCOUNT_ID = os.environ.get('CLOUDFLARE_ACCOUNT_ID')
 CLOUDFLARE_API_TOKEN = os.environ.get('CLOUDFLARE_API_TOKEN')
-CLOUDFLARE_API_URL = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/llava-hf/llava-1.5-7b-hf"
+CLOUDFLARE_LLAVA_URL = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/llava-hf/llava-1.5-7b-hf"
+CLOUDFLARE_FLUX_URL = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-2-klein-9b"
 
 # Create the main app without a prefix
 app = FastAPI()
@@ -61,6 +62,26 @@ class GeneratePromptResponse(BaseModel):
     prompt: str
     history_id: str
 
+class TextToImageRequest(BaseModel):
+    prompt: str
+    width: int = 1024
+    height: int = 1024
+    steps: int = 25
+
+class TextToImageResponse(BaseModel):
+    image_base64: str
+    history_id: str
+
+class ImageHistory(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    prompt: str
+    image_base64: str  # Store thumbnail or first 200 chars
+    width: int
+    height: int
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 # Prompt templates based on model type
 PROMPT_TEMPLATES = {
     "general": "Describe this image in detail as if you were writing a prompt for an AI image generator. Include details about the subject, style, lighting, colors, composition, and mood.",
@@ -95,7 +116,7 @@ async def call_cloudflare_llava(image_bytes: bytes, prompt: str, max_tokens: int
     
     async with httpx.AsyncClient(timeout=120.0) as http_client:
         response = await http_client.post(
-            CLOUDFLARE_API_URL,
+            CLOUDFLARE_LLAVA_URL,
             json=payload,
             headers=headers
         )
@@ -112,6 +133,40 @@ async def call_cloudflare_llava(image_bytes: bytes, prompt: str, max_tokens: int
         else:
             errors = result.get("errors", [])
             raise HTTPException(status_code=500, detail=f"Cloudflare API error: {errors}")
+
+async def call_cloudflare_flux(prompt: str, width: int = 1024, height: int = 1024, steps: int = 25) -> str:
+    """Call Cloudflare Workers AI Flux model for text-to-image generation"""
+    headers = {
+        "Authorization": f"Bearer {CLOUDFLARE_API_TOKEN}",
+    }
+    
+    # Use multipart form data as per Cloudflare docs
+    files = {
+        'prompt': (None, prompt),
+        'width': (None, str(width)),
+        'height': (None, str(height)),
+        'steps': (None, str(steps)),
+    }
+    
+    async with httpx.AsyncClient(timeout=180.0) as http_client:
+        response = await http_client.post(
+            CLOUDFLARE_FLUX_URL,
+            headers=headers,
+            files=files
+        )
+        
+        if response.status_code != 200:
+            logger.error(f"Cloudflare Flux API error: {response.status_code} - {response.text}")
+            raise HTTPException(status_code=500, detail=f"Cloudflare Flux API error: {response.text}")
+        
+        result = response.json()
+        logger.info(f"Cloudflare Flux API response received")
+        
+        if result.get("success"):
+            return result.get("result", {}).get("image", "")
+        else:
+            errors = result.get("errors", [])
+            raise HTTPException(status_code=500, detail=f"Cloudflare Flux API error: {errors}")
 
 @api_router.get("/")
 async def root():
@@ -195,6 +250,70 @@ async def clear_history():
     """Clear all history"""
     await db.prompt_history.delete_many({})
     return {"message": "History cleared"}
+
+@api_router.post("/text-to-image", response_model=TextToImageResponse)
+async def text_to_image(request: TextToImageRequest):
+    """Generate an image from text prompt using Cloudflare Workers AI Flux"""
+    try:
+        # Call Cloudflare Flux
+        image_base64 = await call_cloudflare_flux(
+            prompt=request.prompt,
+            width=request.width,
+            height=request.height,
+            steps=request.steps
+        )
+        
+        # Save to history
+        history_entry = ImageHistory(
+            prompt=request.prompt,
+            image_base64=image_base64[:500] if len(image_base64) > 500 else image_base64,  # Store truncated for history
+            width=request.width,
+            height=request.height
+        )
+        
+        doc = history_entry.model_dump()
+        doc['timestamp'] = doc['timestamp'].isoformat()
+        doc['full_image'] = image_base64  # Store full image separately
+        await db.image_history.insert_one(doc)
+        
+        return TextToImageResponse(
+            image_base64=image_base64,
+            history_id=history_entry.id
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error generating image: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/image-history", response_model=List[ImageHistory])
+async def get_image_history(limit: int = 20):
+    """Get image generation history"""
+    history = await db.image_history.find(
+        {},
+        {"_id": 0, "full_image": 0}
+    ).sort("timestamp", -1).limit(limit).to_list(limit)
+    
+    for entry in history:
+        if isinstance(entry.get('timestamp'), str):
+            entry['timestamp'] = datetime.fromisoformat(entry['timestamp'])
+    
+    return history
+
+@api_router.get("/image-history/{history_id}")
+async def get_image_by_id(history_id: str):
+    """Get full image by history ID"""
+    entry = await db.image_history.find_one({"id": history_id}, {"_id": 0})
+    if not entry:
+        raise HTTPException(status_code=404, detail="Image not found")
+    return {"image_base64": entry.get("full_image", entry.get("image_base64"))}
+
+@api_router.delete("/image-history")
+async def clear_image_history():
+    """Clear all image history"""
+    await db.image_history.delete_many({})
+    return {"message": "Image history cleared"}
 
 # Include the router in the main app
 app.include_router(api_router)
